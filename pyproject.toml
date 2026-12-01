@@ -11,5 +11,12 @@ requires-python = ">=3.10"
 dev = [
     "numpy>=2.2.6",
     "pytest>=9.2.0",
+    "ruff==0.17.6",
     "torch>=2.14.1",
 ]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+extend-select = ["I"]
