@@ -48,7 +48,7 @@ class Function:
     def apply(cls, *inputs: Tensor, **kwargs: object) -> Tensor:
         """Run an operation and save its context"""
         ctx = Context()
-        needs_grad = is_grad_enabled()
+        needs_grad = is_grad_enabled() and any(t.requires_grad for t in inputs)
         buf, shape = cls.forward(ctx, *inputs, **kwargs)
         out = Tensor._from_array(buf, shape, requires_grad=needs_grad)
         if needs_grad:
