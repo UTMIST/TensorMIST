@@ -218,7 +218,7 @@ class Tensor:
 
     def backward(self, gradient: Tensor | None = None) -> None:
         """
-        Validates and prepares the starting gradient for backpropagation.
+        Prepares the starting gradient and topological order for backpropagation.
 
         Inputs:
             gradient: A tensor with the same shape as this tensor. If None,
@@ -247,6 +247,23 @@ class Tensor:
             if gradient.shape != self.shape:
                 raise ValueError("Gradient must match the output shape.")
 
+        # Process in reverse order (backtracking) so each tensor gets all its gradients
+        # before passing them to its parents.
+        ordered: list[Tensor] = []
+        visited: set[int] = set()
+
+        def visit(node: Tensor) -> None:
+            if id(node) in visited:
+                return
+
+            visited.add(id(node))
+            for parent in node._parents:
+                if parent.requires_grad:
+                    visit(parent)
+            ordered.append(node)
+
+        visit(self)
+     
     # ==========================================
     # Arithmetic Operations
     # ==========================================
