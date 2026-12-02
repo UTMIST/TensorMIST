@@ -8,6 +8,10 @@ import array
 from collections.abc import Iterable
 from itertools import product
 from math import prod
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tensormist.autograd import Context, Function
 
 from tensormist.validation import (
     _check_equal_shapes,
@@ -30,7 +34,13 @@ class Tensor:
     """
 
     @validates_shape
-    def __init__(self, data: Iterable[float] | array.array, shape: tuple[int, ...]):
+    def __init__(
+        self,
+        data: Iterable[float] | array.array,
+        shape: tuple[int, ...],
+        *,
+        requires_grad: bool = False,
+    ):
         """
         Initializes the tensor with shape <shape> and <data> preloaded.
 
@@ -40,12 +50,13 @@ class Tensor:
                 the tensor.
             shape: A tuple of non-negative integer dimensions describing the
                 tensor shape.
+            requires_grad: Whether to request gradients for this tensor.
 
         Outputs:
             None. Initializes this Tensor instance in place.
 
         Raises:
-            TypeError: If <data> or <shape> has an unsupported type.
+            TypeError: If <data>, <shape>, or <requires_grad> has an unsupported type.
             ValueError: If <shape> contains invalid dimensions or the number
                 of values in <data> does not match the shape.
             RuntimeError: If <data> is an array with a type code other than
@@ -57,6 +68,9 @@ class Tensor:
             float32 storage requirements. If array.array is used in the
             initialisation, its elements will be copied.
         """
+
+        if not isinstance(requires_grad, bool):
+            raise TypeError("requires_grad must be a bool.")
 
         # Data: Require a numeric iterable and copy its values into private
         # contiguous, row-major float32 storage.
@@ -88,6 +102,10 @@ class Tensor:
         # Shape: Store the tensor dimensions as metadata.
         # General dimension validation is handled by @validates_shape.
         self._shape = shape
+        self.requires_grad = requires_grad
+        self.grad: Tensor | None = None
+        self._parents: tuple[Tensor, ...] = ()
+        self._grad_fn: tuple[type[Function], Context] | None = None
 
     # ==========================================
     # Special Initializations
@@ -95,13 +113,14 @@ class Tensor:
 
     @classmethod
     @validates_shape
-    def ones(cls, shape: tuple[int, ...]) -> Tensor:
+    def ones(cls, shape: tuple[int, ...], *, requires_grad: bool = False) -> Tensor:
         """
         Creates a tensor with the specified shape, initialized with ones.
 
         Inputs:
             shape: A tuple of non-negative integer dimensions describing the
                 tensor shape.
+            requires_grad: Whether to request gradients for this tensor.
 
         Outputs:
             A Tensor with shape <shape> and every element initialized to 1.0.
@@ -110,17 +129,20 @@ class Tensor:
             TypeError: If <shape> has an unsupported type.
             ValueError: If <shape> contains invalid dimensions.
         """
-        return cls._from_array(array.array("f", [1.0]) * prod(shape), shape)
+        return cls._from_array(
+            array.array("f", [1.0]) * prod(shape), shape, requires_grad=requires_grad
+        )
 
     @classmethod
     @validates_shape
-    def zeros(cls, shape: tuple[int, ...]) -> Tensor:
+    def zeros(cls, shape: tuple[int, ...], *, requires_grad: bool = False) -> Tensor:
         """
         Creates a tensor with the specified shape, initialized with zeros.
 
         Inputs:
             shape: A tuple of non-negative integer dimensions describing the
                 tensor shape.
+            requires_grad: Whether to request gradients for this tensor.
 
         Outputs:
             A Tensor with shape <shape> and every element initialized to 0.0.
@@ -129,11 +151,19 @@ class Tensor:
             TypeError: If <shape> has an unsupported type.
             ValueError: If <shape> contains invalid dimensions.
         """
-        return cls._from_array(array.array("f", [0.0]) * prod(shape), shape)
+        return cls._from_array(
+            array.array("f", [0.0]) * prod(shape), shape, requires_grad=requires_grad
+        )
 
     @classmethod
     @validates_shape
-    def _from_array(cls, data: array.array, shape: tuple[int, ...]) -> Tensor:
+    def _from_array(
+        cls,
+        data: array.array,
+        shape: tuple[int, ...],
+        *,
+        requires_grad: bool = False,
+    ) -> Tensor:
         """
         Creates a tensor that takes ownership of <data> without copying it.
 
@@ -142,12 +172,13 @@ class Tensor:
                 prod(<shape>) values in row-major order.
             shape: A tuple of non-negative integer dimensions describing the
                 tensor shape.
+            requires_grad: Whether to request gradients for this tensor.
 
         Outputs:
             A Tensor with shape <shape> whose storage is <data> itself.
 
         Raises:
-            TypeError: If <data> is not an array.array.
+            TypeError: If <data> is not an array.array or <requires_grad> is not a bool.
             ValueError: If <shape> contains invalid dimensions or the length
                 of <data> does not match the shape.
             RuntimeError: If <data> does not use 4-byte float32 storage.
@@ -156,6 +187,9 @@ class Tensor:
             Internal fast path for ones(), zeros(), and operation outputs.
             The caller must not modify or reuse <data> after this call.
         """
+        if not isinstance(requires_grad, bool):
+            raise TypeError("requires_grad must be a bool.")
+
         if not isinstance(data, array.array):
             raise TypeError("Data must be an array.array.")
 
@@ -172,6 +206,10 @@ class Tensor:
         tensor = cls.__new__(cls)
         tensor._data = data
         tensor._shape = shape
+        tensor.requires_grad = requires_grad
+        tensor.grad = None
+        tensor._parents = ()
+        tensor._grad_fn = None
         return tensor
 
     # ==========================================
