@@ -269,6 +269,18 @@ void tm_multiply(const float *a, const float *b, float *out, size_t m, size_t n)
     }
 }
 
+void tm_sqrt(const float *a, float *out, size_t m, size_t n) {
+    for (size_t i = 0; i < m * n; ++i) {
+        out[i] = sqrtf(a[i]);
+    }
+}
+
+void tm_divide(const float *a, const float *b, float *out, size_t m, size_t n) {
+    for (size_t i = 0; i < m * n; ++i) {
+        out[i] = a[i] / b[i];
+    }
+}
+
 void tm_multiply_backward(const float *a, const float *b, const float *grad_out,
                           float *grad_a, float *grad_b, size_t m, size_t n) {
     for (size_t i = 0; i < m * n; ++i) {

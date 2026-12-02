@@ -33,6 +33,10 @@ void tm_multiply(const float *a, const float *b, float *out, size_t m, size_t n)
 void tm_multiply_backward(const float *a, const float *b, const float *grad_out,
                           float *grad_a, float *grad_b, size_t m, size_t n);
 
+// elementwise sqrt and division
+void tm_sqrt(const float *a, float *out, size_t m, size_t n);
+void tm_divide(const float *a, const float *b, float *out, size_t m, size_t n);
+
 // scalar mul
 void tm_scalar_multiply(const float *a, float scalar, float *out, size_t m, size_t n);
 void tm_scalar_multiply_backward(const float *grad_out, float scalar,
