@@ -213,6 +213,41 @@ class Tensor:
         return tensor
 
     # ==========================================
+    # Automatic Differentiation
+    # ==========================================
+
+    def backward(self, gradient: Tensor | None = None) -> None:
+        """
+        Validates and prepares the starting gradient for backpropagation.
+
+        Inputs:
+            gradient: A tensor with the same shape as this tensor. If None,
+                a gradient of one is used when this tensor has one element.
+
+        Outputs:
+            None.
+
+        Raises:
+            RuntimeError: If this tensor does not require gradients, or if
+                <gradient> is None and this tensor does not have one element.
+            TypeError: If <gradient> is neither a Tensor nor None.
+            ValueError: If <gradient> does not have the same shape as this tensor.
+        """
+
+        if not self.requires_grad:
+            raise RuntimeError("This tensor does not require gradients.")
+
+        if gradient is None:
+            if self.numel != 1:
+                raise RuntimeError("Non-scalar outputs require an explicit gradient.")
+            gradient = Tensor.ones(self.shape)
+        else:
+            if not isinstance(gradient, Tensor):
+                raise TypeError("Gradient must be a Tensor.")
+            if gradient.shape != self.shape:
+                raise ValueError("Gradient must match the output shape.")
+
+    # ==========================================
     # Arithmetic Operations
     # ==========================================
 
