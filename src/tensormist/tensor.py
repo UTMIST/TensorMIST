@@ -282,6 +282,15 @@ class Tensor:
 
     __rmul__ = __mul__
 
+    @check_equal_shapes
+    def __truediv__(self, x: Tensor) -> Tensor:
+        """Divide by an equal-shape Tensor elementwise, returning a new Tensor."""
+        raise NotImplementedError()
+
+    def sqrt(self) -> Tensor:
+        """Return a new Tensor containing the elementwise square roots."""
+        raise NotImplementedError()
+
     def transpose(self) -> Tensor:
         """Return a new 2D Tensor with rows and columns exchanged."""
         if self.ndim != 2:
