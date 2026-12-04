@@ -6,7 +6,7 @@ import pytest
 
 from tensormist import Tensor
 from tensormist.functional import relu
-from tensormist.nn import Linear, ReLU
+from tensormist.nn import Linear, ReLU, Sequential
 from tensormist.nn.parameter import Parameter
 
 # These tests cover the nn modules built on top of Module and Parameter.
@@ -147,3 +147,70 @@ class TestReLU:
     def test_rejects_non_tensor(self):
         with pytest.raises(TypeError):
             ReLU()([1.0, -1.0])
+
+
+class TestSequential:
+    def test_forward(self):
+        first, act, last = Linear(4, 8), ReLU(), Linear(8, 1)
+        model = Sequential(first, act, last)
+        out = model(batch())
+        assert out.shape == (2, 1)
+        assert values(out) == values(last(act(first(batch()))))
+
+    def test_container(self):
+        first, act, last = Linear(4, 8), ReLU(), Linear(8, 1)
+        model = Sequential(first, act, last)
+        assert len(model) == 3
+        assert model[0] is first and model[1] is act and model[2] is last
+        assert model[-1] is last and model[-3] is first
+        assert [id(m) for m in model] == [id(first), id(act), id(last)]
+
+    @pytest.mark.parametrize("index", [3, -4])
+    def test_index_out_of_range(self, index):
+        with pytest.raises(IndexError):
+            Sequential(Linear(4, 8), ReLU(), Linear(8, 1))[index]
+
+    @pytest.mark.parametrize("index", ["0", 1.0, True, None])
+    def test_bad_index_type(self, index):
+        with pytest.raises(TypeError):
+            Sequential(ReLU())[index]
+
+    def test_parameters(self):
+        first, last = Linear(4, 8), Linear(8, 1)
+        model = Sequential(first, ReLU(), last)
+        expected = [id(first.weight), id(first.bias), id(last.weight), id(last.bias)]
+        assert sorted(param_ids(model)) == sorted(expected)
+
+    def test_nested_parameters(self):
+        first, last = Linear(4, 8), Linear(8, 1)
+        model = Sequential(Sequential(first, ReLU()), last)
+        expected = [id(first.weight), id(first.bias), id(last.weight), id(last.bias)]
+        assert sorted(param_ids(model)) == sorted(expected)
+        assert values(model(batch())) == values(last(relu(first(batch()))))
+
+    def test_shared_module_counted_once(self):
+        # the same layer used twice still has one weight and one bias to train
+        layer = Linear(3, 3)
+        model = Sequential(layer, ReLU(), layer)
+        assert sorted(param_ids(model)) == sorted([id(layer.weight), id(layer.bias)])
+
+    def test_empty_is_identity(self):
+        x = batch()
+        assert Sequential()(x) is x
+        assert len(Sequential()) == 0
+        assert list(Sequential().parameters()) == []
+
+    def test_rejects_module_class(self):
+        with pytest.raises(TypeError, match=r"ReLU\(\)"):
+            Sequential(Linear(4, 8), ReLU, Linear(8, 1))
+
+    @pytest.mark.parametrize("item", [lambda x: x, None, Tensor([1.0], (1,)), int])
+    def test_rejects_non_module(self, item):
+        with pytest.raises(TypeError, match="argument 1 is"):
+            Sequential(ReLU(), item)
+
+    def test_mlp_example(self):
+        # the example from the deliverable doc, with ReLU as an instance
+        model = Sequential(Linear(4, 8), ReLU(), Linear(8, 1))
+        assert model(batch()).shape == (2, 1)
+        assert len(list(model.parameters())) == 4
