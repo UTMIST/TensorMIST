@@ -5,7 +5,8 @@ import random
 import pytest
 
 from tensormist import Tensor
-from tensormist.nn import Linear
+from tensormist.functional import relu
+from tensormist.nn import Linear, ReLU
 from tensormist.nn.parameter import Parameter
 
 # These tests cover the nn modules built on top of Module and Parameter.
@@ -129,3 +130,20 @@ class TestLinear:
     def test_bad_bias_type(self):
         with pytest.raises(TypeError, match="bias must be a bool"):
             Linear(4, 3, bias=1)
+
+
+class TestReLU:
+    def test_forward(self):
+        x = batch()
+        out = ReLU()(x)
+        assert out.shape == x.shape
+        assert values(out) == [max(v, 0.0) for v in X_VALUES]
+        assert values(out) == values(relu(x))
+        assert values(x) == X_VALUES
+
+    def test_no_parameters(self):
+        assert list(ReLU().parameters()) == []
+
+    def test_rejects_non_tensor(self):
+        with pytest.raises(TypeError):
+            ReLU()([1.0, -1.0])
