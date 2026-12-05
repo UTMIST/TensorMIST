@@ -21,8 +21,6 @@ from tensormist.validation import (
     validates_shape,
 )
 
-from tensormist.autograd import is_grad_enabled
-
 from tensormist import _C
 
 
@@ -352,6 +350,8 @@ class Tensor:
             RuntimeError: If this tensor is trainable and gradient
                 recording is enabled.
         """
+        from tensormist.autograd import is_grad_enabled
+        
         if self.requires_grad and is_grad_enabled():
             raise RuntimeError(
                 "Cannot modify a trainable Tensor while gradient recording is enabled."
