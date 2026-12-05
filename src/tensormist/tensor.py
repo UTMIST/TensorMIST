@@ -269,11 +269,11 @@ class Tensor:
     @check_equal_shapes
     def __truediv__(self, x: Tensor) -> Tensor:
         """Divide by an equal-shape Tensor elementwise, returning a new Tensor."""
-        raise NotImplementedError()
+        return autograd.Div.apply(self, x)
 
     def sqrt(self) -> Tensor:
         """Return a new Tensor containing the elementwise square roots."""
-        raise NotImplementedError()
+        return autograd.Sqrt.apply(self)
 
     def transpose(self) -> Tensor:
         """Return a new 2D Tensor with rows and columns exchanged."""

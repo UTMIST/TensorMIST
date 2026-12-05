@@ -253,6 +253,48 @@ class Mul(Function):
         return (grad_a, grad_b)
 
 
+class Div(Function):
+    @staticmethod
+    def forward(
+        ctx: Context, *inputs: Tensor, **kwargs: object
+    ) -> tuple[array.array, tuple[int, ...]]:
+        a, b = inputs
+        _check_equal_shapes(a, b)
+        out = Tensor.zeros(a.shape)
+        _C.divide(a._data, b._data, out._data, 1, a.numel)
+        ctx.save(a, b)
+        return out._data, out.shape
+
+    @staticmethod
+    def backward(ctx: Context, grad_out: Tensor) -> tuple[Tensor | None, ...]:
+        a, b = ctx.saved
+        grad_a = Tensor.zeros(a.shape)
+        grad_b = Tensor.zeros(b.shape)
+        _C.divide_backward(
+            a._data, b._data, grad_out._data, grad_a._data, grad_b._data, 1, a.numel
+        )
+        return (grad_a, grad_b)
+
+
+class Sqrt(Function):
+    @staticmethod
+    def forward(
+        ctx: Context, *inputs: Tensor, **kwargs: object
+    ) -> tuple[array.array, tuple[int, ...]]:
+        (x,) = inputs
+        out = Tensor.zeros(x.shape)
+        _C.sqrt(x._data, out._data, 1, x.numel)
+        ctx.save(_copy(out))
+        return out._data, out.shape
+
+    @staticmethod
+    def backward(ctx: Context, grad_out: Tensor) -> tuple[Tensor | None, ...]:
+        (y,) = ctx.saved
+        grad_a = Tensor.zeros(y.shape)
+        _C.sqrt_backward(y._data, grad_out._data, grad_a._data, 1, y.numel)
+        return (grad_a,)
+
+
 class Transpose(Function):
     @staticmethod
     def forward(
@@ -306,7 +348,6 @@ class Matmul(Function):
 
 
 class Sum(Function):
-
     @staticmethod
     def forward(
         ctx: Context, *inputs: Tensor, **kwargs: object
