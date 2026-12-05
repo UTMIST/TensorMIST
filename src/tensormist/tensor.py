@@ -21,8 +21,6 @@ from tensormist.validation import (
     validates_shape,
 )
 
-from tensormist import _C
-
 
 class Tensor:
     """
@@ -322,22 +320,12 @@ class Tensor:
             ValueError: If this tensor and <x> do not have compatible
                 shapes.
         """
-        out = Tensor.zeros(self.shape)
-        
-        if self.shape == x.shape:
-            _C.add(self._data, x._data, out._data, 1, self.numel)
-        else:
-            _C.bias_add(self._data, x._data, out._data, self.shape[0], self.shape[1])
-                        
-        return out
-        
+        return autograd.Add.apply(self, x)
 
     @check_equal_shapes
     def __sub__(self, x: Tensor) -> Tensor:
         """Subtract an equal-shape Tensor elementwise, returning a new Tensor."""
-        out = Tensor.zeros(self.shape)
-        _C.subtract(self._data, x._data, out._data, 1, self.numel)
-        return out
+        return autograd.Sub.apply(self, x)
 
     def __mul__(self, c: float | Tensor) -> Tensor:
         """
@@ -359,34 +347,24 @@ class Tensor:
         elif isinstance(c, bool) or not isinstance(c, (int, float)):
             raise TypeError("Second operand must be a real number or Tensor.")
 
-        out = Tensor.zeros(self.shape)
         if isinstance(c, Tensor):
-            _C.multiply(self._data, c._data, out._data, 1, self.numel)
-        else:
-            _C.scalar_multiply(self._data, c, out._data, 1, self.numel)
-
-        return out
+            return autograd.Mul.apply(self, c)
+        return autograd.Mul.apply(self, scalar=c)
 
     __rmul__ = __mul__
 
     @check_equal_shapes
     def __truediv__(self, x: Tensor) -> Tensor:
         """Divide by an equal-shape Tensor elementwise, returning a new Tensor."""
-        raise NotImplementedError()
+        return autograd.Div.apply(self, x)
 
     def sqrt(self) -> Tensor:
         """Return a new Tensor containing the elementwise square roots."""
-        raise NotImplementedError()
+        return autograd.Sqrt.apply(self)
 
     def transpose(self) -> Tensor:
         """Return a new 2D Tensor with rows and columns exchanged."""
-        if self.ndim != 2:
-            raise ValueError("Transpose requires a 2D Tensor.")
-
-        rows, cols = self.shape
-        out = Tensor.zeros((cols, rows))
-        _C.transpose(self._data, out._data, rows, cols)
-        return out
+        return autograd.Transpose.apply(self)
 
     @check_matmul_shapes
     def __matmul__(self, x: Tensor) -> Tensor:
@@ -407,11 +385,7 @@ class Tensor:
             ValueError: If the dimensions of this tensor and <x> are
                 incompatible for matrix multiplication.
         """
-        out = Tensor.zeros((self.shape[0], x.shape[1]))
-        
-        _C.matmul(self._data, x._data, out._data, self.shape[0], self.shape[1], x.shape[1])
-
-        return out
+        return autograd.Matmul.apply(self, x)
         
 
     # ==========================================
@@ -595,3 +569,7 @@ class Tensor:
 
         for index, replacement in zip(selected_indices, values):
             self._data[index] = replacement
+
+
+# autograd needs Tensor, so it can only be imported once Tensor is defined.
+from tensormist import autograd
