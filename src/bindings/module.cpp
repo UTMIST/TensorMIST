@@ -95,6 +95,37 @@ PYBIND11_MODULE(_C, m) {
     }, py::arg("a"), py::arg("b"), py::arg("out"),
        py::arg("m").noconvert(), py::arg("n").noconvert());
 
+    m.def("sqrt", [](py::buffer a, py::buffer out, size_t m, size_t n) {
+        check_native_matrix(m, n);
+        FloatBuffer av(a), ov(out);
+        tm_sqrt(av.read(), ov.write(), m, n);
+    }, py::arg("a"), py::arg("out"),
+       py::arg("m").noconvert(), py::arg("n").noconvert());
+
+    m.def("sqrt_backward", [](py::buffer out, py::buffer grad_out,
+                               py::buffer grad_a, size_t m, size_t n) {
+        check_native_matrix(m, n);
+        FloatBuffer y(out), go(grad_out), ga(grad_a);
+        tm_sqrt_backward(y.read(), go.read(), ga.write(), m, n);
+    }, py::arg("out"), py::arg("grad_out"), py::arg("grad_a"),
+       py::arg("m").noconvert(), py::arg("n").noconvert());
+
+    m.def("divide", [](py::buffer a, py::buffer b, py::buffer out, size_t m, size_t n) {
+        check_native_matrix(m, n);
+        FloatBuffer av(a), bv(b), ov(out);
+        tm_divide(av.read(), bv.read(), ov.write(), m, n);
+    }, py::arg("a"), py::arg("b"), py::arg("out"),
+       py::arg("m").noconvert(), py::arg("n").noconvert());
+
+    m.def("divide_backward", [](py::buffer a, py::buffer b, py::buffer grad_out,
+                                 py::buffer grad_a, py::buffer grad_b,
+                                 size_t m, size_t n) {
+        check_native_matrix(m, n);
+        FloatBuffer av(a), bv(b), go(grad_out), ga(grad_a), gb(grad_b);
+        tm_divide_backward(av.read(), bv.read(), go.read(), ga.write(), gb.write(), m, n);
+    }, py::arg("a"), py::arg("b"), py::arg("grad_out"), py::arg("grad_a"),
+       py::arg("grad_b"), py::arg("m").noconvert(), py::arg("n").noconvert());
+
     m.def("multiply_backward", [](py::buffer a, py::buffer b, py::buffer grad_out,
                                    py::buffer grad_a, py::buffer grad_b,
                                    size_t m, size_t n) {
