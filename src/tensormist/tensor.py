@@ -211,6 +211,93 @@ class Tensor:
         return tensor
 
     # ==========================================
+    # Automatic Differentiation
+    # ==========================================
+
+    def backward(self, gradient: Tensor | None = None) -> None:
+        """
+        Computes and accumulates gradients in leaves of the recorded graph.
+
+        Inputs:
+            gradient: A tensor with the same shape as this tensor. If None,
+                a gradient of one is used when this tensor has one element.
+
+        Outputs:
+            None. Adds gradient contributions to leaf tensors' <grad> attributes.
+
+        Raises:
+            RuntimeError: If this tensor does not require gradients, or if
+                <gradient> is None and this tensor does not have one element.
+            TypeError: If <gradient> is neither a Tensor nor None.
+            ValueError: If <gradient> does not have the same shape as this tensor.
+        """
+        from tensormist.autograd import no_grad
+
+        if not self.requires_grad:
+            raise RuntimeError("This tensor does not require gradients.")
+
+        if gradient is None:
+            if self.numel != 1:
+                raise RuntimeError("Non-scalar outputs require an explicit gradient.")
+            gradient = Tensor.ones(self.shape)
+        else:
+            if not isinstance(gradient, Tensor):
+                raise TypeError("Gradient must be a Tensor.")
+            if gradient.shape != self.shape:
+                raise ValueError("Gradient must match the output shape.")
+
+        # Ordering: Visit parents before their outputs, including shared tensors once.
+        ordered: list[Tensor] = []
+        visited: set[int] = set()
+
+        def visit(node: Tensor) -> None:
+            if id(node) in visited:
+                return
+
+            visited.add(id(node))
+            for parent in node._parents:
+                if parent.requires_grad:
+                    visit(parent)
+            ordered.append(node)
+
+        visit(self)
+
+        gradients: dict[int, Tensor] = {id(self): gradient}
+
+        # Calculate gradients without recording another computation graph.
+        with no_grad():
+            for node in reversed(ordered):
+                grad_out = gradients.pop(id(node), None)
+                if grad_out is None:
+                    continue
+
+                if node._grad_fn is None:
+                    if node.grad is None:
+                        node.grad = Tensor(grad_out._data, node.shape)
+                    else:
+                        node.grad = node.grad + grad_out
+                    continue
+
+                function, ctx = node._grad_fn
+                input_grads = function.backward(ctx, grad_out)
+                if len(input_grads) != len(node._parents):
+                    raise RuntimeError("Backward must return one gradient per input tensor.")
+
+                for parent, contribution in zip(node._parents, input_grads):
+                    if not parent.requires_grad or contribution is None:
+                        continue
+                    if not isinstance(contribution, Tensor):
+                        raise TypeError("Backward gradients must be Tensors or None.")
+                    if contribution.shape != parent.shape:
+                        raise ValueError("Backward gradient must match the input shape.")
+
+                    parent_id = id(parent)
+                    if parent_id in gradients:
+                        gradients[parent_id] = gradients[parent_id] + contribution
+                    else:
+                        gradients[parent_id] = contribution
+
+    # ==========================================
     # Arithmetic Operations
     # ==========================================
 
