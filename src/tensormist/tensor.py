@@ -21,6 +21,8 @@ from tensormist.validation import (
     validates_shape,
 )
 
+from tensormist.autograd import is_grad_enabled
+
 from tensormist import _C
 
 
@@ -330,6 +332,35 @@ class Tensor:
             _C.bias_add(self._data, x._data, out._data, self.shape[0], self.shape[1])
                         
         return out
+        
+    @check_equal_shapes
+    def add_(self, other: Tensor, alpha: float) -> Tensor:
+        """
+        Performs in-place addition between this tensor and <other> * alpha.
+
+        Inputs:
+            other: A Tensor with the same shape as this tensor.
+            alpha: The scalar multiplier applied to the second tensor
+                before addition.
+
+        Outputs:
+            The modified Tensor (self).
+
+        Raises:
+            TypeError: If <other> is not a Tensor.
+            ValueError: If the tensors have different shapes.
+            RuntimeError: If this tensor is trainable and gradient
+                recording is enabled.
+        """
+        if self.requires_grad and is_grad_enabled():
+            raise RuntimeError(
+                "Cannot modify a trainable Tensor while gradient recording is enabled."
+            )
+        
+        _C.scalar_multiply(other._data, alpha, other._data, 1, self.numel)
+        _C.add(self._data, other._data, self._data, 1, self.numel)
+
+        return self
         
 
     @check_equal_shapes
