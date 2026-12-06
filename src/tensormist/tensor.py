@@ -13,15 +13,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from tensormist.autograd import Context, Function
 
-from tensormist.validation import (
-    _check_equal_shapes,
-    check_add_shapes,
-    check_equal_shapes,
-    check_matmul_shapes,
-    validates_shape,
-)
-
 from tensormist import _C
+from tensormist.validation import _check_equal_shapes, validates_shape
 
 
 class Tensor:
@@ -233,8 +226,6 @@ class Tensor:
             TypeError: If <gradient> is neither a Tensor nor None.
             ValueError: If <gradient> does not have the same shape as this tensor.
         """
-        from tensormist.autograd import no_grad
-
         if not self.requires_grad:
             raise RuntimeError("This tensor does not require gradients.")
 
@@ -267,7 +258,7 @@ class Tensor:
         gradients: dict[int, Tensor] = {id(self): gradient}
 
         # Calculate gradients without recording another computation graph.
-        with no_grad():
+        with autograd.no_grad():
             for node in reversed(ordered):
                 grad_out = gradients.pop(id(node), None)
                 if grad_out is None:
@@ -303,7 +294,6 @@ class Tensor:
     # Arithmetic Operations
     # ==========================================
 
-    @check_add_shapes
     def __add__(self, x: Tensor) -> Tensor:
         """
         Performs element-wise addition between this tensor and <x>.
@@ -322,16 +312,8 @@ class Tensor:
             ValueError: If this tensor and <x> do not have compatible
                 shapes.
         """
-        out = Tensor.zeros(self.shape)
-        
-        if self.shape == x.shape:
-            _C.add(self._data, x._data, out._data, 1, self.numel)
-        else:
-            _C.bias_add(self._data, x._data, out._data, self.shape[0], self.shape[1])
-                        
-        return out
-        
-    @check_equal_shapes
+        return functional.add(self, x)
+
     def add_(self, other: Tensor, alpha: float) -> Tensor:
         """
         Performs in-place addition between this tensor and <other> * alpha.
@@ -345,14 +327,18 @@ class Tensor:
             The modified Tensor (self).
 
         Raises:
-            TypeError: If <other> is not a Tensor.
+            TypeError: If <other> is not a Tensor or <alpha> is not a real
+                number.
             ValueError: If the tensors have different shapes.
             RuntimeError: If this tensor is trainable and gradient
                 recording is enabled.
         """
-        from tensormist.autograd import is_grad_enabled
-        
-        if self.requires_grad and is_grad_enabled():
+        _check_equal_shapes(self, other)
+
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)):
+            raise TypeError("alpha must be a real number.")
+
+        if self.requires_grad and autograd.is_grad_enabled():
             raise RuntimeError(
                 "Cannot modify a trainable Tensor while gradient recording is enabled."
             )
@@ -363,14 +349,10 @@ class Tensor:
         _C.add(self._data, scaled_other._data, self._data, 1, self.numel)
 
         return self
-        
 
-    @check_equal_shapes
     def __sub__(self, x: Tensor) -> Tensor:
         """Subtract an equal-shape Tensor elementwise, returning a new Tensor."""
-        out = Tensor.zeros(self.shape)
-        _C.subtract(self._data, x._data, out._data, 1, self.numel)
-        return out
+        return functional.sub(self, x)
 
     def __mul__(self, c: float | Tensor) -> Tensor:
         """
@@ -387,41 +369,22 @@ class Tensor:
             TypeError: If <c> is neither a real number nor a Tensor.
             ValueError: If a Tensor operand has a different shape.
         """
-        if isinstance(c, Tensor):
-            _check_equal_shapes(self, c)
-        elif isinstance(c, bool) or not isinstance(c, (int, float)):
-            raise TypeError("Second operand must be a real number or Tensor.")
-
-        out = Tensor.zeros(self.shape)
-        if isinstance(c, Tensor):
-            _C.multiply(self._data, c._data, out._data, 1, self.numel)
-        else:
-            _C.scalar_multiply(self._data, c, out._data, 1, self.numel)
-
-        return out
+        return functional.mul(self, c)
 
     __rmul__ = __mul__
 
-    @check_equal_shapes
     def __truediv__(self, x: Tensor) -> Tensor:
         """Divide by an equal-shape Tensor elementwise, returning a new Tensor."""
-        raise NotImplementedError()
+        return functional.div(self, x)
 
     def sqrt(self) -> Tensor:
         """Return a new Tensor containing the elementwise square roots."""
-        raise NotImplementedError()
+        return functional.sqrt(self)
 
     def transpose(self) -> Tensor:
         """Return a new 2D Tensor with rows and columns exchanged."""
-        if self.ndim != 2:
-            raise ValueError("Transpose requires a 2D Tensor.")
+        return functional.transpose(self)
 
-        rows, cols = self.shape
-        out = Tensor.zeros((cols, rows))
-        _C.transpose(self._data, out._data, rows, cols)
-        return out
-
-    @check_matmul_shapes
     def __matmul__(self, x: Tensor) -> Tensor:
         """
         Performs matrix multiplication between this tensor and <x>.
@@ -440,11 +403,7 @@ class Tensor:
             ValueError: If the dimensions of this tensor and <x> are
                 incompatible for matrix multiplication.
         """
-        out = Tensor.zeros((self.shape[0], x.shape[1]))
-        
-        _C.matmul(self._data, x._data, out._data, self.shape[0], self.shape[1], x.shape[1])
-
-        return out
+        return functional.matmul(self, x)
         
 
     # ==========================================
@@ -628,3 +587,8 @@ class Tensor:
 
         for index, replacement in zip(selected_indices, values):
             self._data[index] = replacement
+
+
+# autograd and functional need Tensor, so they can only be imported once Tensor
+# is defined.
+from tensormist import autograd, functional
