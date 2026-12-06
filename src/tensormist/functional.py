@@ -3,11 +3,152 @@ An implementation of functional operators that support tensors.
 """
 
 import array
-import ctypes
 
-from tensormist import _C
+from tensormist.autograd import (
+    Add,
+    BinaryCrossEntropy,
+    CrossEntropy,
+    Div,
+    Matmul,
+    MSELoss,
+    Mul,
+    Relu,
+    Sigmoid,
+    Softmax,
+    Sqrt,
+    Sub,
+    Sum,
+    Tanh,
+    Transpose,
+)
 from tensormist.tensor import Tensor
-from tensormist.validation import _check_equal_shapes
+
+
+def add(a: Tensor, b: Tensor) -> Tensor:
+    """
+    Performs element-wise addition of <a> and <b>.
+
+    Inputs:
+        a: The first Tensor operand.
+        b: The second Tensor operand. It must have the same shape as <a>, or
+            <a> must have shape (N, D) and <b> must have shape (D,).
+
+    Outputs:
+        A new Tensor with the shape of <a> containing the sums.
+
+    Raises:
+        TypeError: If <a> or <b> is not a Tensor.
+        ValueError: If <a> and <b> do not have compatible shapes.
+    """
+    return Add.apply(a, b)
+
+
+def sub(a: Tensor, b: Tensor) -> Tensor:
+    """
+    Subtracts <b> from <a> element-wise.
+
+    Inputs:
+        a: The Tensor to subtract from.
+        b: The Tensor to subtract. It must have the same shape as <a>.
+
+    Outputs:
+        A new Tensor with the shape of <a> containing the differences.
+
+    Raises:
+        TypeError: If <a> or <b> is not a Tensor.
+        ValueError: If <a> and <b> have different shapes.
+    """
+    return Sub.apply(a, b)
+
+
+def mul(a: Tensor, b: float | Tensor) -> Tensor:
+    """
+    Multiplies <a> by a scalar or by an equal-shape Tensor element-wise.
+
+    Inputs:
+        a: The Tensor to multiply.
+        b: A real number, or a Tensor with the same shape as <a>.
+
+    Outputs:
+        A new Tensor with the shape of <a> containing the products.
+
+    Raises:
+        TypeError: If <a> is not a Tensor, or <b> is neither a real number
+            nor a Tensor.
+        ValueError: If <b> is a Tensor with a different shape than <a>.
+    """
+    if isinstance(b, Tensor):
+        return Mul.apply(a, b)
+    return Mul.apply(a, scalar=b)
+
+
+def div(a: Tensor, b: Tensor) -> Tensor:
+    """
+    Divides <a> by <b> element-wise.
+
+    Inputs:
+        a: The numerator Tensor.
+        b: The denominator Tensor. It must have the same shape as <a>.
+
+    Outputs:
+        A new Tensor with the shape of <a> containing the quotients.
+
+    Raises:
+        TypeError: If <a> or <b> is not a Tensor.
+        ValueError: If <a> and <b> have different shapes.
+    """
+    return Div.apply(a, b)
+
+
+def sqrt(x: Tensor) -> Tensor:
+    """
+    Applies the square root to each element of <x>.
+
+    Inputs:
+        x: The input Tensor.
+
+    Outputs:
+        A new Tensor with the shape of <x> containing the square roots.
+
+    Raises:
+        TypeError: If <x> is not a Tensor.
+    """
+    return Sqrt.apply(x)
+
+
+def matmul(a: Tensor, b: Tensor) -> Tensor:
+    """
+    Performs matrix multiplication of <a> and <b>.
+
+    Inputs:
+        a: A 2D Tensor with shape (M, K).
+        b: A 2D Tensor with shape (K, N).
+
+    Outputs:
+        A new Tensor with shape (M, N) containing the matrix product.
+
+    Raises:
+        TypeError: If <a> or <b> is not a Tensor.
+        ValueError: If either Tensor is not 2D or the inner dimensions differ.
+    """
+    return Matmul.apply(a, b)
+
+
+def transpose(x: Tensor) -> Tensor:
+    """
+    Exchanges the rows and columns of a 2D Tensor.
+
+    Inputs:
+        x: A 2D Tensor with shape (R, C).
+
+    Outputs:
+        A new Tensor with shape (C, R).
+
+    Raises:
+        TypeError: If <x> is not a Tensor.
+        ValueError: If <x> is not 2D.
+    """
+    return Transpose.apply(x)
 
 
 def relu(x: Tensor) -> Tensor:
@@ -27,12 +168,8 @@ def relu(x: Tensor) -> Tensor:
      Raises:
         TypeError: If <x> is not a Tensor.    
     """
-    if not isinstance(x, Tensor):
-        raise TypeError("Argument is not a Tensor.")
-    
-    out = Tensor.zeros(x.shape)
-    _C.relu(x._data, out._data, 1, x.numel)
-    return out
+    return Relu.apply(x)
+
 
 def sum(x: Tensor, dim: int = None) -> Tensor:
     """
@@ -51,28 +188,9 @@ def sum(x: Tensor, dim: int = None) -> Tensor:
         TypeError: If <x> is not a Tensor or if <dim> is not an int.
         ValueError: If <dim>'s value is incorrect based on the shape of <x>.
     """
-    if not isinstance(x, Tensor):
-        raise TypeError("Argument is not a Tensor.")
-    
-    if dim is None:
-        out = Tensor.zeros(())
-        _C.sum(x._data, out._data, x.numel)
-        return out
-    elif not isinstance(dim, int):
-        raise TypeError("Dimension argument is not an int.")
-    elif x.ndim != 2:
-        raise ValueError("Dimension argument is set but argument is not a 2D Tensor.")
-    elif dim == 0:
-        out = Tensor.zeros((x.shape[1],))
-        _C.sum_cols(x._data, out._data, x.shape[0], x.shape[1])
-        return out
-    elif dim == 1:
-        out = Tensor.zeros((x.shape[0],))
-        _C.sum_rows(x._data, out._data, x.shape[0], x.shape[1])
-        return out
-    else:
-        raise ValueError("Dimension argument is set incorrectly (i.e. not 0 or 1).")
-        
+    return Sum.apply(x, dim=dim)
+
+
 def softmax(x: Tensor) -> Tensor:
     """
     Applies softmax function to <x>
@@ -86,21 +204,8 @@ def softmax(x: Tensor) -> Tensor:
     Raises:
         TypeError: If <x> is not a Tensor.    
     """
-    if not isinstance(x, Tensor):
-        raise TypeError("Argument is not a Tensor.")
+    return Softmax.apply(x)
 
-    if x.ndim == 1:
-        rows, cols = 1, x.shape[0]
-    elif x.ndim == 2:
-        rows, cols = x.shape
-    else:
-        raise ValueError("Softmax requires a 1D or 2D Tensor.")
-    if cols == 0:
-        raise ValueError("Softmax requires at least one class per row.")
-
-    out = Tensor.zeros(x.shape)
-    _C.softmax(x._data, out._data, rows, cols)
-    return out
 
 def sigmoid(x: Tensor) -> Tensor:
     """
@@ -115,12 +220,8 @@ def sigmoid(x: Tensor) -> Tensor:
     Raises:
         TypeError: If <x> is not a Tensor.    
     """
-    if not isinstance(x, Tensor):
-        raise TypeError("Argument is not a Tensor.")
-    
-    out = Tensor.zeros(x.shape)
-    _C.sigmoid(x._data, out._data, 1, x.numel)
-    return out
+    return Sigmoid.apply(x)
+
 
 def binary_cross_entropy(pred: Tensor, target: Tensor) -> Tensor:
     """
@@ -137,14 +238,8 @@ def binary_cross_entropy(pred: Tensor, target: Tensor) -> Tensor:
         TypeError: If <pred> or <target> is not a Tensor.
         ValueError: If <pred> and <target> do not have the same shape.
     """
-    if not isinstance(pred, Tensor):
-        raise TypeError("First argument is not a Tensor.")
-    
-    _check_equal_shapes(pred, target)
+    return BinaryCrossEntropy.apply(pred, target)
 
-    out = Tensor.zeros(())
-    _C.binary_cross_entropy(pred._data, target._data, out._data, 1, pred.numel)
-    return out
 
 def cross_entropy(logits: Tensor, target: array.array) -> Tensor:
     """
@@ -162,27 +257,8 @@ def cross_entropy(logits: Tensor, target: array.array) -> Tensor:
         TypeError: If <logits> or <target> is not a Tensor.
         ValueError: If <logits and <target> do not have the same shape.
     """
-    if not isinstance(logits, Tensor):
-        raise TypeError("First argument is not a Tensor.")
-    
-    if logits.ndim != 2:
-        raise ValueError("Logits must have shape (batch_size, num_classes).")
-    rows, cols = logits.shape
-    if rows == 0 or cols == 0:
-        raise ValueError("Cross-entropy requires a nonempty batch and classes.")
+    return CrossEntropy.apply(logits, target=target)
 
-    if (not isinstance(target, array.array)
-            or target.typecode not in ("I", "L", "Q")
-            or target.itemsize != ctypes.sizeof(ctypes.c_size_t)):
-        raise TypeError("Labels must be a native-width unsigned integer array.")
-    if len(target) != rows:
-        raise ValueError(f"Expected {rows} class labels, got {len(target)}.")
-    if any(label >= cols for label in target):
-        raise ValueError(f"Class labels must be in the range [0, {cols}).")
-
-    out = Tensor.zeros(())
-    _C.cross_entropy(logits._data, target, out._data, rows, cols)
-    return out
 
 def tanh(x: Tensor) -> Tensor:
     """
@@ -197,12 +273,8 @@ def tanh(x: Tensor) -> Tensor:
     Raises:
         TypeError: If <x> is not a Tensor.
     """
-    if not isinstance(x, Tensor):
-        raise TypeError("Argument is not a Tensor.")
+    return Tanh.apply(x)
 
-    out = Tensor.zeros(x.shape)
-    _C.tanh(x._data, out._data, 1, x.numel)
-    return out
 
 def mse_loss(pred: Tensor, target: Tensor) -> Tensor:
     """
@@ -219,11 +291,4 @@ def mse_loss(pred: Tensor, target: Tensor) -> Tensor:
        TypeError: If <pred> or <target> is not a Tensor.
        ValueError: If <pred> and <target> have different shapes.
     """
-    if not isinstance(pred, Tensor):
-        raise TypeError("First argument is not a Tensor.")
-
-    _check_equal_shapes(pred, target)
-
-    out = Tensor.zeros(())
-    _C.mse_loss(pred._data, target._data, out._data, 1, pred.numel)
-    return out
+    return MSELoss.apply(pred, target)

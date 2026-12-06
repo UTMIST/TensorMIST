@@ -1,21 +1,12 @@
 from __future__ import annotations
 
 import array
+import ctypes
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
 from tensormist import _C
-from tensormist.functional import (
-    binary_cross_entropy,
-    cross_entropy,
-    mse_loss,
-    relu,
-    sigmoid,
-    softmax,
-    tanh,
-)
-from tensormist.functional import sum as tensor_sum
 from tensormist.tensor import Tensor
 from tensormist.validation import (
     _check_add_shapes,
@@ -68,6 +59,8 @@ class Function:
     @classmethod
     def apply(cls, *inputs: Tensor, **kwargs: object) -> Tensor:
         """Run an operation and save its context."""
+        if not all(isinstance(t, Tensor) for t in inputs):
+            raise TypeError("All inputs must be Tensors.")
         ctx = Context()
         needs_grad = is_grad_enabled() and any(t.requires_grad for t in inputs)
         buf, shape = cls.forward(ctx, *inputs, **kwargs)
@@ -96,8 +89,9 @@ class Relu(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         (x,) = inputs
+        out = Tensor.zeros(x.shape)
+        _C.relu(x._data, out._data, 1, x.numel)
         ctx.save(x)
-        out = relu(x)
         return out._data, out.shape
 
     @staticmethod
@@ -114,7 +108,16 @@ class Softmax(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         (x,) = inputs
-        out = softmax(x)
+        if x.ndim == 1:
+            rows, cols = 1, x.shape[0]
+        elif x.ndim == 2:
+            rows, cols = x.shape
+        else:
+            raise ValueError("Softmax requires a 1D or 2D Tensor.")
+        if cols == 0:
+            raise ValueError("Softmax requires at least one class per row.")
+        out = Tensor.zeros(x.shape)
+        _C.softmax(x._data, out._data, rows, cols)
         ctx.save(_copy(out))
         return out._data, out.shape
 
@@ -133,7 +136,8 @@ class Sigmoid(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         (x,) = inputs
-        out = sigmoid(x)
+        out = Tensor.zeros(x.shape)
+        _C.sigmoid(x._data, out._data, 1, x.numel)
         ctx.save(_copy(out))
         return out._data, out.shape
 
@@ -151,7 +155,8 @@ class Tanh(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         (x,) = inputs
-        out = tanh(x)
+        out = Tensor.zeros(x.shape)
+        _C.tanh(x._data, out._data, 1, x.numel)
         ctx.save(_copy(out))
         return out._data, out.shape
 
@@ -354,7 +359,23 @@ class Sum(Function):
     ) -> tuple[array.array, tuple[int, ...]]:
         (x,) = inputs
         dim = kwargs.get("dim")
-        out = tensor_sum(x, dim)
+        if dim is None:
+            out = Tensor.zeros(())
+            _C.sum(x._data, out._data, x.numel)
+        elif not isinstance(dim, int):
+            raise TypeError("Dimension argument is not an int.")
+        elif x.ndim != 2:
+            raise ValueError(
+                "Dimension argument is set but argument is not a 2D Tensor."
+            )
+        elif dim == 0:
+            out = Tensor.zeros((x.shape[1],))
+            _C.sum_cols(x._data, out._data, x.shape[0], x.shape[1])
+        elif dim == 1:
+            out = Tensor.zeros((x.shape[0],))
+            _C.sum_rows(x._data, out._data, x.shape[0], x.shape[1])
+        else:
+            raise ValueError("Dimension argument is set incorrectly (not 0 or 1).")
         ctx.save(x.shape, dim)
         return out._data, out.shape
 
@@ -378,7 +399,23 @@ class CrossEntropy(Function):
     ) -> tuple[array.array, tuple[int, ...]]:
         (logits,) = inputs
         target = kwargs["target"]
-        out = cross_entropy(logits, target)
+        if logits.ndim != 2:
+            raise ValueError("Logits must have shape (batch_size, num_classes).")
+        rows, cols = logits.shape
+        if rows == 0 or cols == 0:
+            raise ValueError("Cross-entropy requires a nonempty batch and classes.")
+        if (
+            not isinstance(target, array.array)
+            or target.typecode not in ("I", "L", "Q")
+            or target.itemsize != ctypes.sizeof(ctypes.c_size_t)
+        ):
+            raise TypeError("Labels must be a native-width unsigned integer array.")
+        if len(target) != rows:
+            raise ValueError(f"Expected {rows} class labels, got {len(target)}.")
+        if any(label >= cols for label in target):
+            raise ValueError(f"Class labels must be in the range [0, {cols}).")
+        out = Tensor.zeros(())
+        _C.cross_entropy(logits._data, target, out._data, rows, cols)
         ctx.save(logits, target)
         return out._data, out.shape
 
@@ -402,7 +439,9 @@ class BinaryCrossEntropy(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         pred, target = inputs
-        out = binary_cross_entropy(pred, target)
+        _check_equal_shapes(pred, target)
+        out = Tensor.zeros(())
+        _C.binary_cross_entropy(pred._data, target._data, out._data, 1, pred.numel)
         ctx.save(pred, target)
         return out._data, out.shape
 
@@ -427,7 +466,9 @@ class MSELoss(Function):
         ctx: Context, *inputs: Tensor, **kwargs: object
     ) -> tuple[array.array, tuple[int, ...]]:
         pred, target = inputs
-        out = mse_loss(pred, target)
+        _check_equal_shapes(pred, target)
+        out = Tensor.zeros(())
+        _C.mse_loss(pred._data, target._data, out._data, 1, pred.numel)
         ctx.save(pred, target)
         return out._data, out.shape
 
