@@ -356,9 +356,11 @@ class Tensor:
             raise RuntimeError(
                 "Cannot modify a trainable Tensor while gradient recording is enabled."
             )
-        
-        _C.scalar_multiply(other._data, alpha, other._data, 1, self.numel)
-        _C.add(self._data, other._data, self._data, 1, self.numel)
+
+        scaled_other = Tensor.zeros(other.shape)
+
+        _C.scalar_multiply(other._data, alpha, scaled_other._data, 1, self.numel)
+        _C.add(self._data, scaled_other._data, self._data, 1, self.numel)
 
         return self
         
