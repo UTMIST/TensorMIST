@@ -96,3 +96,9 @@ class TestOptimizer:
     def test_abstract_base_class(self):
         with pytest.raises(TypeError):
             Optimizer([])
+
+    def test_duplicate_parameters(self):
+        param = Tensor.ones((2,), requires_grad=True)
+
+        with pytest.raises(ValueError, match="duplicates"):
+            DummyOptimizer([param, param])

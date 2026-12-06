@@ -16,6 +16,9 @@ class Optimizer(ABC):
         if not all(isinstance(param, Tensor) for param in self.params):
             raise TypeError("Optimizer parameters must be Tensors.")
 
+        if len({id(param) for param in self.params}) != len(self.params):
+            raise ValueError("Optimizer parameters must not contain duplicates.")
+
         self.state: dict[Tensor, dict[str, object]] = {
             param: {} for param in self.params
         }
