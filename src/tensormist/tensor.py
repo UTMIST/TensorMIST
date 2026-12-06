@@ -13,7 +13,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from tensormist.autograd import Context, Function
 
-from tensormist.validation import validates_shape
+from tensormist import _C
+from tensormist.validation import _check_equal_shapes, validates_shape
 
 
 class Tensor:
@@ -312,6 +313,42 @@ class Tensor:
                 shapes.
         """
         return functional.add(self, x)
+
+    def add_(self, other: Tensor, alpha: float) -> Tensor:
+        """
+        Performs in-place addition between this tensor and <other> * alpha.
+
+        Inputs:
+            other: A Tensor with the same shape as this tensor.
+            alpha: The scalar multiplier applied to the second tensor
+                before addition.
+
+        Outputs:
+            The modified Tensor (self).
+
+        Raises:
+            TypeError: If <other> is not a Tensor or <alpha> is not a real
+                number.
+            ValueError: If the tensors have different shapes.
+            RuntimeError: If this tensor is trainable and gradient
+                recording is enabled.
+        """
+        _check_equal_shapes(self, other)
+
+        if isinstance(alpha, bool) or not isinstance(alpha, (int, float)):
+            raise TypeError("alpha must be a real number.")
+
+        if self.requires_grad and autograd.is_grad_enabled():
+            raise RuntimeError(
+                "Cannot modify a trainable Tensor while gradient recording is enabled."
+            )
+
+        scaled_other = Tensor.zeros(other.shape)
+
+        _C.scalar_multiply(other._data, alpha, scaled_other._data, 1, self.numel)
+        _C.add(self._data, scaled_other._data, self._data, 1, self.numel)
+
+        return self
 
     def __sub__(self, x: Tensor) -> Tensor:
         """Subtract an equal-shape Tensor elementwise, returning a new Tensor."""
