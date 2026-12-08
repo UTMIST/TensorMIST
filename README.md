@@ -1,5 +1,3 @@
-# TensorMIST
-
 <p align="center">
   <img src="assets/tensormist-logo-transparent.png" alt="TensorMIST logo" width="600">
 </p>
