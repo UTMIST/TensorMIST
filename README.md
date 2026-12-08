@@ -1,4 +1,14 @@
 # TensorMIST
+
+<p align="center">
+  <img src="assets/tensormist-logo-transparent.png" alt="TensorMIST logo" width="600">
+</p>
+
+<p align="center">
+  <a href="https://github.com/UTMIST/TensorMIST/actions/workflows/ci.yml"><img src="https://github.com/UTMIST/TensorMIST/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/UTMIST/TensorMIST/stargazers"><img src="https://img.shields.io/github/stars/UTMIST/TensorMIST?style=flat" alt="GitHub stars"></a>
+</p>
+
 A deep learning library built from scratch featuring a tensor engine, automatic differentiation, CPU/GPU kernels, and a graph compiler.
 
 ### Repository structure
